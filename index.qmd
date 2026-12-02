@@ -1,0 +1,228 @@
+---
+title: "Dinámica Intercensal 2010–2022 — San Carlos de Bariloche"
+subtitle: "Análisis espacial por radios censales (Base 2010) y delegaciones municipales"
+author: "Análisis Intercensal Bariloche"
+lang: es
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 2
+    code-fold: true
+    code-summary: "Ver código R"
+    embed-resources: true
+    page-layout: full
+execute:
+  warning: false
+  message: false
+---
+
+## Resumen General (2010–2022)
+
+Este reporte interactivo presenta el cruce espacial y la variación intercensal (**2010 vs. 2022**) para las **6 delegaciones municipales** y los **159 radios censales (base 2010)** de San Carlos de Bariloche, integrando **Población**, **Hogares** y **Viviendas** a partir de `analisis_intercensal_2010_2022_radios_y_delegaciones_bariloche-v2.xlsx` y los shapefiles `Radios_Censales_2010.shp` y `Delegaciones_ajustadas.shp`.
+
+```{r setup}
+library(sf)
+library(dplyr)
+library(readxl)
+library(leaflet)
+library(DT)
+library(htmltools)
+
+ruta_excel <- "analisis_intercensal_2010_2022_radios_y_delegaciones_bariloche-v2.xlsx"
+ruta_shp_radios <- "Radios_Censales_2010.shp"
+ruta_shp_deleg <- "Delegaciones_ajustadas.shp"
+
+df_deleg <- read_excel(ruta_excel, sheet = "1_Resumen_Delegaciones", skip = 3) %>%
+  filter(!is.na(Delegacion), !grepl("^TOTAL", Delegacion))
+
+df_radios <- read_excel(ruta_excel, sheet = "2_Radios_2010_Con_Delegacion", skip = 3) %>%
+  filter(!is.na(CRO_2010), !grepl("^TOTAL", as.character(CRO_2010))) %>%
+  mutate(CRO_2010 = trimws(as.character(CRO_2010)))
+
+sf_radios <- st_read(ruta_shp_radios, quiet = TRUE) %>%
+  filter(toupper(trimws(NOMDEPTO)) == "BARILOCHE") %>%
+  mutate(CRO = trimws(as.character(CRO))) %>%
+  st_make_valid() %>%
+  filter(!st_is_empty(geometry)) %>%
+  st_transform(4326) %>%
+  left_join(df_radios, by = c("CRO" = "CRO_2010"))
+
+sf_deleg <- st_read(ruta_shp_deleg, quiet = TRUE) %>%
+  st_make_valid() %>%
+  filter(!st_is_empty(geometry)) %>%
+  st_transform(4326)
+
+bins <- c(-Inf, 0, 15, 50, Inf)
+colores <- c("#2B83BA", "#ABDDA4", "#FDAE61", "#D7191C")
+etiquetas_leyenda <- c(
+  "Decrecimiento (< 0%)",
+  "Consolidado (0% a < 15%)",
+  "Transición (15% a < 50%)",
+  "Expansión urbana (>= 50%)"
+)
+
+crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etiqueta) {
+  valores <- as.numeric(sf_data[[col_pct]])
+  pal <- colorBin(palette = colores, domain = valores, bins = bins, right = FALSE, na.color = "#CCCCCC")
+
+  popups <- sprintf(
+    "<strong>Radio 2010: %s</strong><br/>
+     <strong>Delegación:</strong> %s<br/>
+     <strong>%s 2010:</strong> %s<br/>
+     <strong>%s 2022 (recons.):</strong> %s<br/>
+     <strong>Variación Abs.:</strong> %+.1f<br/>
+     <strong>Variación %%:</strong> <strong>%+.2f%%</strong>",
+    sf_data$CRO,
+    sf_data$Delegacion_Principal,
+    etiqueta, format(round(as.numeric(sf_data[[col_2010]]), 0), big.mark = " ", decimal.mark = ","),
+    etiqueta, format(round(as.numeric(sf_data[[col_2022]]), 1), big.mark = " ", decimal.mark = ","),
+    as.numeric(sf_data[[col_abs]]),
+    valores
+  ) %>% lapply(HTML)
+
+  leaflet(options = leafletOptions(preferCanvas = TRUE)) %>%
+    addProviderTiles(providers$OpenStreetMap, group = "OpenStreetMap") %>%
+    addProviderTiles(providers$Esri.WorldTopoMap, group = "Topográfico (Esri)") %>%
+    addProviderTiles(providers$Esri.WorldImagery, group = "Satélite (Esri)") %>%
+    addPolygons(
+      data = sf_data,
+      fillColor = ~pal(valores),
+      weight = 1.1,
+      opacity = 1,
+      color = "#2D3748",
+      fillOpacity = 0.78,
+      highlightOptions = highlightOptions(
+        weight = 2.5,
+        color = "#1A202C",
+        fillOpacity = 0.92,
+        bringToFront = TRUE
+      ),
+      popup = popups,
+      label = ~paste0("Radio ", CRO, ": ", sprintf("%+.1f%%", valores))
+    ) %>%
+    addPolygons(
+      data = sf_deleg,
+      fill = FALSE,
+      weight = 2.4,
+      color = "#1E3A5F",
+      opacity = 0.95,
+      label = ~Name
+    ) %>%
+    addLegend(
+      position = "bottomright",
+      colors = colores,
+      labels = etiquetas_leyenda,
+      title = paste0("Var. % ", etiqueta, "<br/>(2010–2022)"),
+      opacity = 0.9
+    ) %>%
+    addLayersControl(
+      baseGroups = c("OpenStreetMap", "Topográfico (Esri)", "Satélite (Esri)"),
+      options = layersControlOptions(collapsed = TRUE)
+    )
+}
+```
+
+### Totales del Ejido (2010–2022)
+
+* **Población:** de **112 108** habitantes en 2010 a **134 948** en 2022 (**+22 839** hab., **+20,37%**).
+* **Hogares:** de **34 998** hogares en 2010 a **52 308** en 2022 (**+17 310** hogares, **+49,46%**).
+* **Viviendas:** de **41 522** viviendas en 2010 a **57 513** en 2022 (**+15 991** viviendas, **+38,51%**).
+
+---
+
+## Mapas de Variación Intercensal por Dimensión
+
+Seleccioná la pestaña correspondiente para explorar la variación porcentual (`2010–2022`) por radio censal con los mismos cortes temáticos validados en QGIS (`< 0%`, `0% a < 15%`, `15% a < 50%` y `>= 50%`) y los límites de las delegaciones municipales.
+
+::: {.panel-tabset}
+
+### Población
+
+```{r mapa-pob, fig.height=7}
+crear_mapa_var(
+  sf_radios,
+  col_pct = "Var_Pct_Pob_2010_2022",
+  col_2010 = "Poblacion_2010",
+  col_2022 = "Poblacion_2022_Reconstruida",
+  col_abs = "Var_Abs_Pob_2010_2022",
+  etiqueta = "Población"
+)
+```
+
+### Hogares
+
+```{r mapa-hog, fig.height=7}
+crear_mapa_var(
+  sf_radios,
+  col_pct = "Var_Pct_Hog_2010_2022",
+  col_2010 = "Hogares_2010",
+  col_2022 = "Hogares_2022_Reconstruidos",
+  col_abs = "Var_Abs_Hog_2010_2022",
+  etiqueta = "Hogares"
+)
+```
+
+### Viviendas
+
+```{r mapa-viv, fig.height=7}
+crear_mapa_var(
+  sf_radios,
+  col_pct = "Var_Pct_Viv_2010_2022",
+  col_2010 = "Viviendas_2010",
+  col_2022 = "Viviendas_2022_Reconstruidas",
+  col_abs = "Var_Abs_Viv_2010_2022",
+  etiqueta = "Viviendas"
+)
+```
+
+:::
+
+---
+
+## Resumen por Delegación Municipal
+
+Tabla comparativa de las 6 delegaciones con valores absolutos, variaciones porcentuales en población, hogares y viviendas, y promedio de personas por hogar en 2010 y 2022.
+
+```{r tabla-delegaciones}
+tbl_resumen <- df_deleg %>%
+  transmute(
+    Delegación = Delegacion,
+    `Pob. 2010` = round(Pob_2010_Est_Base2010, 0),
+    `Pob. 2022` = round(Pob_2022_Est_Base2022, 0),
+    `Var. Pob. %` = round(Var_Pct_Pob_2010_2022, 2),
+    `Hog. 2010` = round(Hog_2010_Est_Base2010, 0),
+    `Hog. 2022` = round(Hog_2022_Est_Base2022, 0),
+    `Var. Hog. %` = round(Var_Pct_Hog_2010_2022, 2),
+    `Viv. 2010` = round(Viv_2010_Est_Base2010, 0),
+    `Viv. 2022` = round(Viv_2022_Est_Base2022, 0),
+    `Var. Viv. %` = round(Var_Pct_Viv_2010_2022, 2),
+    `Pers./Hog. 10` = round(Pers_por_Hogar_2010, 2),
+    `Pers./Hog. 22` = round(Pers_por_Hogar_2022, 2)
+  ) %>%
+  arrange(desc(`Var. Pob. %`))
+
+datatable(
+  tbl_resumen,
+  rownames = FALSE,
+  options = list(
+    dom = "t",
+    pageLength = 10,
+    ordering = TRUE,
+    scrollX = TRUE
+  )
+) %>%
+  formatRound(
+    columns = c("Pob. 2010", "Pob. 2022", "Hog. 2010", "Hog. 2022", "Viv. 2010", "Viv. 2022"),
+    digits = 0, mark = " ", dec.mark = ","
+  ) %>%
+  formatRound(
+    columns = c("Var. Pob. %", "Var. Hog. %", "Var. Viv. %", "Pers./Hog. 10", "Pers./Hog. 22"),
+    digits = 2, mark = " ", dec.mark = ","
+  ) %>%
+  formatStyle(
+    "Var. Pob. %",
+    backgroundColor = styleInterval(c(0, 15, 50), c("#BEE3F8", "#C6F6D5", "#FEEBC8", "#FED7D7")),
+    fontWeight = "bold"
+  )
+```
