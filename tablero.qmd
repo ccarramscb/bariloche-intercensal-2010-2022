@@ -28,29 +28,70 @@ ruta_excel <- "analisis_intercensal_2010_2022_radios_y_delegaciones_bariloche-v2
 ruta_shp_radios <- "Radios_Censales_2010.shp"
 ruta_shp_deleg <- "Delegaciones_ajustadas.shp"
 
-df_deleg <- read_excel(ruta_excel, sheet = "1_Resumen_Delegaciones", skip = 3) %>%
-  filter(!is.na(Delegacion), !grepl("^TOTAL", Delegacion))
+norm_nombre <- function(x) {
+  x <- iconv(as.character(x), from = "", to = "ASCII//TRANSLIT")
+  x <- tolower(trimws(x))
+  gsub("[^a-z0-9]", "", x)
+}
+
+buscar_col <- function(df, candidatos, contexto = "") {
+  cols_df <- names(df)
+  norm_df <- norm_nombre(cols_df)
+  norm_cand <- norm_nombre(candidatos)
+
+  for (nc in norm_cand) {
+    idx <- which(norm_df == nc)
+    if (length(idx) > 0) return(cols_df[idx[1]])
+  }
+  for (nc in norm_cand) {
+    idx <- which(grepl(nc, norm_df, fixed = TRUE))
+    if (length(idx) > 0) return(cols_df[idx[1]])
+  }
+  stop(
+    paste0("No se encontro columna ", contexto, ". Columnas disponibles: ", paste(cols_df, collapse = ", ")),
+    call. = FALSE
+  )
+}
+
+df_deleg <- read_excel(ruta_excel, sheet = "1_Resumen_Delegaciones", skip = 3)
+col_del <- buscar_col(df_deleg, c("Delegacion", "Delegacion_Principal", "Nombre"), "Delegacion")
+df_deleg <- df_deleg %>%
+  filter(!is.na(.data[[col_del]]), !grepl("^TOTAL", trimws(as.character(.data[[col_del]])), ignore.case = TRUE))
+
+c_pob10 <- buscar_col(df_deleg, c("Poblacion_2010", "Poblacion 2010", "Pob_2010", "Pob 2010"), "Poblacion 2010")
+c_pob22 <- buscar_col(df_deleg, c("Poblacion_2022_Reconstruida", "Poblacion_2022_Reconstruido", "Poblacion 2022 Reconstruida", "Poblacion_2022", "Poblacion 2022"), "Poblacion 2022")
+c_hog10 <- buscar_col(df_deleg, c("Hogares_2010", "Hogares 2010", "Hog_2010", "Hog 2010"), "Hogares 2010")
+c_hog22 <- buscar_col(df_deleg, c("Hogares_2022_Reconstruido", "Hogares_2022_Reconstruida", "Hogares 2022 Reconstruido", "Hogares_2022", "Hogares 2022"), "Hogares 2022")
+c_viv10 <- buscar_col(df_deleg, c("Viviendas_2010", "Viviendas 2010", "Viv_2010", "Viv 2010"), "Viviendas 2010")
+c_viv22 <- buscar_col(df_deleg, c("Viviendas_2022_Reconstruida", "Viviendas_2022_Reconstruido", "Viviendas 2022 Reconstruida", "Viviendas_2022", "Viviendas 2022"), "Viviendas 2022")
 
 df_deleg_calc <- df_deleg %>%
   mutate(
-    pob_10 = as.numeric(Poblacion_2010),
-    pob_22 = as.numeric(Poblacion_2022_Reconstruida),
-    hog_10 = as.numeric(Hogares_2010),
-    hog_22 = as.numeric(Hogares_2022_Reconstruido),
-    viv_10 = as.numeric(Viviendas_2010),
-    viv_22 = as.numeric(Viviendas_2022_Reconstruida),
-    `Var. Pob %` = (pob_22 - pob_10) / pob_10 * 100,
-    `Var. Hog %` = (hog_22 - hog_10) / hog_10 * 100,
-    `Var. Viv %` = (viv_22 - viv_10) / viv_10 * 100
+    Delegacion = as.character(.data[[col_del]]),
+    pob_10 = as.numeric(.data[[c_pob10]]),
+    pob_22 = as.numeric(.data[[c_pob22]]),
+    hog_10 = as.numeric(.data[[c_hog10]]),
+    hog_22 = as.numeric(.data[[c_hog22]]),
+    viv_10 = as.numeric(.data[[c_viv10]]),
+    viv_22 = as.numeric(.data[[c_viv22]]),
+    `Var. Pob %` = ifelse(pob_10 > 0, (pob_22 - pob_10) / pob_10 * 100, NA_real_),
+    `Var. Hog %` = ifelse(hog_10 > 0, (hog_22 - hog_10) / hog_10 * 100, NA_real_),
+    `Var. Viv %` = ifelse(viv_10 > 0, (viv_22 - viv_10) / viv_10 * 100, NA_real_)
   )
 
-df_radios <- read_excel(ruta_excel, sheet = "2_Radios_2010_Con_Delegacion", skip = 3) %>%
-  filter(!is.na(CRO_2010), !grepl("^TOTAL", as.character(CRO_2010))) %>%
-  mutate(CRO_2010 = trimws(as.character(CRO_2010)))
+df_radios <- read_excel(ruta_excel, sheet = "2_Radios_2010_Con_Delegacion", skip = 3)
+col_cro_excel <- buscar_col(df_radios, c("CRO_2010", "CRO", "Radio_2010", "LINK"), "CRO_2010")
+df_radios <- df_radios %>%
+  filter(!is.na(.data[[col_cro_excel]]), !grepl("^TOTAL", trimws(as.character(.data[[col_cro_excel]])), ignore.case = TRUE)) %>%
+  mutate(CRO_2010 = trimws(as.character(.data[[col_cro_excel]])))
 
-sf_radios <- st_read(ruta_shp_radios, quiet = TRUE) %>%
-  filter(toupper(trimws(NOMDEPTO)) == "BARILOCHE") %>%
-  mutate(CRO = trimws(as.character(CRO))) %>%
+sf_radios <- st_read(ruta_shp_radios, quiet = TRUE)
+col_depto <- buscar_col(sf_radios, c("NOMDEPTO", "DEPTO", "DEPARTAMENTO"), "NOMDEPTO")
+col_cro_shp <- buscar_col(sf_radios, c("CRO", "CRO_2010", "LINK"), "CRO")
+
+sf_radios <- sf_radios %>%
+  filter(toupper(trimws(as.character(.data[[col_depto]]))) == "BARILOCHE") %>%
+  mutate(CRO = trimws(as.character(.data[[col_cro_shp]]))) %>%
   st_make_valid() %>%
   filter(!st_is_empty(geometry)) %>%
   st_transform(4326) %>%
@@ -60,6 +101,24 @@ sf_deleg <- st_read(ruta_shp_deleg, quiet = TRUE) %>%
   st_make_valid() %>%
   filter(!st_is_empty(geometry)) %>%
   st_transform(4326)
+
+col_del_shp <- buscar_col(sf_deleg, c("Name", "Delegacion", "NOMBRE", "Nombre"), "Name delegacion")
+col_del_radio <- buscar_col(sf_radios, c("Delegacion_Principal", "Delegacion", "DELEGACION"), "Delegacion en radios")
+
+r_pob10 <- buscar_col(sf_radios, c("Poblacion_2010", "Poblacion 2010", "Pob_2010"), "radio pob 2010")
+r_pob22 <- buscar_col(sf_radios, c("Poblacion_2022_Reconstruida", "Poblacion_2022_Reconstruido", "Poblacion_2022", "Poblacion 2022"), "radio pob 2022")
+r_pob_pct <- buscar_col(sf_radios, c("Var_Pct_Poblacion", "Var_Pob_Pct", "Variacion_Pct_Poblacion", "Var_Pct_Pob"), "radio var % pob")
+r_pob_abs <- buscar_col(sf_radios, c("Var_Abs_Poblacion", "Var_Pob_Abs", "Variacion_Abs_Poblacion", "Var_Abs_Pob"), "radio var abs pob")
+
+r_hog10 <- buscar_col(sf_radios, c("Hogares_2010", "Hogares 2010", "Hog_2010"), "radio hog 2010")
+r_hog22 <- buscar_col(sf_radios, c("Hogares_2022_Reconstruido", "Hogares_2022_Reconstruida", "Hogares_2022", "Hogares 2022"), "radio hog 2022")
+r_hog_pct <- buscar_col(sf_radios, c("Var_Pct_Hogares", "Var_Hog_Pct", "Variacion_Pct_Hogares", "Var_Pct_Hog"), "radio var % hog")
+r_hog_abs <- buscar_col(sf_radios, c("Var_Abs_Hogares", "Var_Hog_Abs", "Variacion_Abs_Hogares", "Var_Abs_Hog"), "radio var abs hog")
+
+r_viv10 <- buscar_col(sf_radios, c("Viviendas_2010", "Viviendas 2010", "Viv_2010"), "radio viv 2010")
+r_viv22 <- buscar_col(sf_radios, c("Viviendas_2022_Reconstruida", "Viviendas_2022_Reconstruido", "Viviendas_2022", "Viviendas 2022"), "radio viv 2022")
+r_viv_pct <- buscar_col(sf_radios, c("Var_Pct_Viviendas", "Var_Viv_Pct", "Variacion_Pct_Viviendas", "Var_Pct_Viv"), "radio var % viv")
+r_viv_abs <- buscar_col(sf_radios, c("Var_Abs_Viviendas", "Var_Viv_Abs", "Variacion_Abs_Viviendas", "Var_Abs_Viv"), "radio var abs viv")
 
 bins <- c(-Inf, 0, 15, 50, Inf)
 colores <- c("#2B83BA", "#ABDDA4", "#FDAE61", "#D7191C")
@@ -82,7 +141,7 @@ crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etique
      <strong>Variación Abs.:</strong> %+.1f<br/>
      <strong>Variación %%:</strong> <strong>%+.2f%%</strong>",
     sf_data$CRO,
-    sf_data$Delegacion_Principal,
+    sf_data[[col_del_radio]],
     etiqueta, format(round(as.numeric(sf_data[[col_2010]]), 0), big.mark = " ", decimal.mark = ","),
     etiqueta, format(round(as.numeric(sf_data[[col_2022]]), 1), big.mark = " ", decimal.mark = ","),
     as.numeric(sf_data[[col_abs]]),
@@ -115,7 +174,7 @@ crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etique
       weight = 2.4,
       color = "#1E3A5F",
       opacity = 0.95,
-      label = ~Name
+      label = ~as.character(.data[[col_del_shp]])
     ) %>%
     addLegend(
       position = "bottomright",
@@ -154,17 +213,17 @@ crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etique
 
 #### Mapa Población (%)
 ```{r}
-crear_mapa_var(sf_radios, "Var_Pct_Poblacion", "Poblacion_2010", "Poblacion_2022_Reconstruida", "Var_Abs_Poblacion", "Población")
+crear_mapa_var(sf_radios, r_pob_pct, r_pob10, r_pob22, r_pob_abs, "Población")
 ```
 
 #### Mapa Hogares (%)
 ```{r}
-crear_mapa_var(sf_radios, "Var_Pct_Hogares", "Hogares_2010", "Hogares_2022_Reconstruido", "Var_Abs_Hogares", "Hogares")
+crear_mapa_var(sf_radios, r_hog_pct, r_hog10, r_hog22, r_hog_abs, "Hogares")
 ```
 
 #### Mapa Viviendas (%)
 ```{r}
-crear_mapa_var(sf_radios, "Var_Pct_Viviendas", "Viviendas_2010", "Viviendas_2022_Reconstruida", "Var_Abs_Viviendas", "Viviendas")
+crear_mapa_var(sf_radios, r_viv_pct, r_viv10, r_viv22, r_viv_abs, "Viviendas")
 ```
 
 ### Variación por Delegación
