@@ -37,11 +37,12 @@ jobs:
             any::leaflet
             any::DT
             any::htmltools
-
-      - name: Render Quarto document to docs/index.html
+            
+      - name: Render Quarto documents to docs/
         run: |
           mkdir -p docs
           quarto render index.qmd --output-dir docs
+          quarto render tablero.qmd --output-dir docs
 
       - name: Publish docs/ to gh-pages branch
         uses: peaceiris/actions-gh-pages@v3
