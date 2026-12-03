@@ -156,6 +156,8 @@ crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etique
     valores
   ) %>% lapply(HTML)
 
+  labels_deleg <- as.character(sf_deleg[[col_del_shp]])
+
   leaflet(options = leafletOptions(preferCanvas = TRUE)) %>%
     addProviderTiles(providers$OpenStreetMap, group = "OpenStreetMap") %>%
     addProviderTiles(providers$Esri.WorldTopoMap, group = "Topográfico (Esri)") %>%
@@ -182,7 +184,7 @@ crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etique
       weight = 2.4,
       color = "#1E3A5F",
       opacity = 0.95,
-      label = ~as.character(.data[[col_del_shp]])
+      label = labels_deleg
     ) %>%
     addLegend(
       position = "bottomright",
@@ -203,17 +205,17 @@ crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etique
 ### {.valuebox icon="people-fill" color="primary"}
 **Población 2022**
 
-`r format(round(sum(df_deleg_calc$pob_22, na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(df_deleg_calc$pob_22, na.rm = TRUE) - sum(df_deleg_calc$pob_10, na.rm = TRUE)) / sum(df_deleg_calc$pob_10, na.rm = TRUE) * 100)` vs 2010)
+`r format(round(sum(df_deleg_calc$pob_22, na.rm = TRUE), 0), big.mark = " ")` (+`r sprintf("%.1f%%", (sum(df_deleg_calc$pob_22, na.rm = TRUE) - sum(df_deleg_calc$pob_10, na.rm = TRUE)) / sum(df_deleg_calc$pob_10, na.rm = TRUE) * 100)` vs 2010)
 
 ### {.valuebox icon="house-heart-fill" color="success"}
 **Hogares 2022**
 
-`r format(round(sum(df_deleg_calc$hog_22, na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(df_deleg_calc$hog_22, na.rm = TRUE) - sum(df_deleg_calc$hog_10, na.rm = TRUE)) / sum(df_deleg_calc$hog_10, na.rm = TRUE) * 100)` vs 2010)
+`r format(round(sum(df_deleg_calc$hog_22, na.rm = TRUE), 0), big.mark = " ")` (+`r sprintf("%.1f%%", (sum(df_deleg_calc$hog_22, na.rm = TRUE) - sum(df_deleg_calc$hog_10, na.rm = TRUE)) / sum(df_deleg_calc$hog_10, na.rm = TRUE) * 100)` vs 2010)
 
 ### {.valuebox icon="building-fill" color="warning"}
 **Viviendas 2022**
 
-`r format(round(sum(df_deleg_calc$viv_22, na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(df_deleg_calc$viv_22, na.rm = TRUE) - sum(df_deleg_calc$viv_10, na.rm = TRUE)) / sum(df_deleg_calc$viv_10, na.rm = TRUE) * 100)` vs 2010)
+`r format(round(sum(df_deleg_calc$viv_22, na.rm = TRUE), 0), big.mark = " ")` (+`r sprintf("%.1f%%", (sum(df_deleg_calc$viv_22, na.rm = TRUE) - sum(df_deleg_calc$viv_10, na.rm = TRUE)) / sum(df_deleg_calc$viv_10, na.rm = TRUE) * 100)` vs 2010)
 
 ## Row {height=55%}
 
