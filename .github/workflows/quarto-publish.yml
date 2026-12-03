@@ -43,6 +43,7 @@ jobs:
           mkdir -p docs
           quarto render index.qmd --output-dir docs
           quarto render tablero.qmd --output-dir docs
+          ls -lh docs/
 
       - name: Publish docs/ to gh-pages branch
         uses: peaceiris/actions-gh-pages@v3
