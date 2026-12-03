@@ -1,7 +1,7 @@
 ---
 title: "Dinámica Intercensal 2010–2022 — San Carlos de Bariloche"
 subtitle: "Análisis espacial por radios censales (Base 2010) y delegaciones municipales"
-author: "Análisis Intercensal Bariloche"
+author: "Cesar Carrá"
 lang: es
 format:
   html:
