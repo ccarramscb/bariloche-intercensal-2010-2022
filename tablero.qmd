@@ -58,12 +58,17 @@ col_del <- buscar_col(df_deleg, c("Delegacion", "Delegacion_Principal", "Nombre"
 df_deleg <- df_deleg %>%
   filter(!is.na(.data[[col_del]]), !grepl("^TOTAL", trimws(as.character(.data[[col_del]])), ignore.case = TRUE))
 
-c_pob10 <- buscar_col(df_deleg, c("Poblacion_2010", "Poblacion 2010", "Pob_2010", "Pob 2010"), "Poblacion 2010")
-c_pob22 <- buscar_col(df_deleg, c("Poblacion_2022_Reconstruida", "Poblacion_2022_Reconstruido", "Poblacion 2022 Reconstruida", "Poblacion_2022", "Poblacion 2022"), "Poblacion 2022")
-c_hog10 <- buscar_col(df_deleg, c("Hogares_2010", "Hogares 2010", "Hog_2010", "Hog 2010"), "Hogares 2010")
-c_hog22 <- buscar_col(df_deleg, c("Hogares_2022_Reconstruido", "Hogares_2022_Reconstruida", "Hogares 2022 Reconstruido", "Hogares_2022", "Hogares 2022"), "Hogares 2022")
-c_viv10 <- buscar_col(df_deleg, c("Viviendas_2010", "Viviendas 2010", "Viv_2010", "Viv 2010"), "Viviendas 2010")
-c_viv22 <- buscar_col(df_deleg, c("Viviendas_2022_Reconstruida", "Viviendas_2022_Reconstruido", "Viviendas 2022 Reconstruida", "Viviendas_2022", "Viviendas 2022"), "Viviendas 2022")
+c_pob10 <- buscar_col(df_deleg, c("Pob_2010_Est_Base2010", "Poblacion_2010", "Pob_2010"), "Pob 2010")
+c_pob22 <- buscar_col(df_deleg, c("Pob_2022_Recons_Base2010", "Poblacion_2022_Reconstruida", "Pob_2022_Est_Base2022"), "Pob 2022")
+c_pob_pct <- buscar_col(df_deleg, c("Var_Pct_Pob_2010_2022", "Var_Pct_Poblacion"), "Var % Pob")
+
+c_hog10 <- buscar_col(df_deleg, c("Hog_2010_Est_Base2010", "Hogares_2010", "Hog_2010"), "Hog 2010")
+c_hog22 <- buscar_col(df_deleg, c("Hog_2022_Recons_Base2010", "Hogares_2022_Reconstruido", "Hog_2022_Est_Base2022"), "Hog 2022")
+c_hog_pct <- buscar_col(df_deleg, c("Var_Pct_Hog_2010_2022", "Var_Pct_Hogares"), "Var % Hog")
+
+c_viv10 <- buscar_col(df_deleg, c("Viv_2010_Est_Base2010", "Viviendas_2010", "Viv_2010"), "Viv 2010")
+c_viv22 <- buscar_col(df_deleg, c("Viv_2022_Recons_Base2010", "Viviendas_2022_Reconstruida", "Viv_2022_Est_Base2022"), "Viv 2022")
+c_viv_pct <- buscar_col(df_deleg, c("Var_Pct_Viv_2010_2022", "Var_Pct_Viviendas"), "Var % Viv")
 
 df_deleg_calc <- df_deleg %>%
   mutate(
@@ -74,9 +79,12 @@ df_deleg_calc <- df_deleg %>%
     hog_22 = as.numeric(.data[[c_hog22]]),
     viv_10 = as.numeric(.data[[c_viv10]]),
     viv_22 = as.numeric(.data[[c_viv22]]),
-    `Var. Pob %` = ifelse(pob_10 > 0, (pob_22 - pob_10) / pob_10 * 100, NA_real_),
-    `Var. Hog %` = ifelse(hog_10 > 0, (hog_22 - hog_10) / hog_10 * 100, NA_real_),
-    `Var. Viv %` = ifelse(viv_10 > 0, (viv_22 - viv_10) / viv_10 * 100, NA_real_)
+    `Var. Pob %` = suppressWarnings(as.numeric(.data[[c_pob_pct]])),
+    `Var. Hog %` = suppressWarnings(as.numeric(.data[[c_hog_pct]])),
+    `Var. Viv %` = suppressWarnings(as.numeric(.data[[c_viv_pct]])),
+    `Var. Pob %` = ifelse(is.na(`Var. Pob %`) & pob_10 > 0, (pob_22 - pob_10) / pob_10 * 100, `Var. Pob %`),
+    `Var. Hog %` = ifelse(is.na(`Var. Hog %`) & hog_10 > 0, (hog_22 - hog_10) / hog_10 * 100, `Var. Hog %`),
+    `Var. Viv %` = ifelse(is.na(`Var. Viv %`) & viv_10 > 0, (viv_22 - viv_10) / viv_10 * 100, `Var. Viv %`)
   )
 
 df_radios <- read_excel(ruta_excel, sheet = "2_Radios_2010_Con_Delegacion", skip = 3)
@@ -105,20 +113,20 @@ sf_deleg <- st_read(ruta_shp_deleg, quiet = TRUE) %>%
 col_del_shp <- buscar_col(sf_deleg, c("Name", "Delegacion", "NOMBRE", "Nombre"), "Name delegacion")
 col_del_radio <- buscar_col(sf_radios, c("Delegacion_Principal", "Delegacion", "DELEGACION"), "Delegacion en radios")
 
-r_pob10 <- buscar_col(sf_radios, c("Poblacion_2010", "Poblacion 2010", "Pob_2010"), "radio pob 2010")
-r_pob22 <- buscar_col(sf_radios, c("Poblacion_2022_Reconstruida", "Poblacion_2022_Reconstruido", "Poblacion_2022", "Poblacion 2022"), "radio pob 2022")
-r_pob_pct <- buscar_col(sf_radios, c("Var_Pct_Poblacion", "Var_Pob_Pct", "Variacion_Pct_Poblacion", "Var_Pct_Pob"), "radio var % pob")
-r_pob_abs <- buscar_col(sf_radios, c("Var_Abs_Poblacion", "Var_Pob_Abs", "Variacion_Abs_Poblacion", "Var_Abs_Pob"), "radio var abs pob")
+r_pob10 <- buscar_col(sf_radios, c("Pob_2010_Est_Base2010", "Poblacion_2010", "Pob_2010"), "radio pob 2010")
+r_pob22 <- buscar_col(sf_radios, c("Pob_2022_Recons_Base2010", "Poblacion_2022_Reconstruida", "Pob_2022_Est_Base2022"), "radio pob 2022")
+r_pob_pct <- buscar_col(sf_radios, c("Var_Pct_Pob_2010_2022", "Var_Pct_Poblacion", "Var_Pob_Pct"), "radio var % pob")
+r_pob_abs <- buscar_col(sf_radios, c("Var_Abs_Pob_2010_2022", "Var_Abs_Poblacion", "Var_Pob_Abs"), "radio var abs pob")
 
-r_hog10 <- buscar_col(sf_radios, c("Hogares_2010", "Hogares 2010", "Hog_2010"), "radio hog 2010")
-r_hog22 <- buscar_col(sf_radios, c("Hogares_2022_Reconstruido", "Hogares_2022_Reconstruida", "Hogares_2022", "Hogares 2022"), "radio hog 2022")
-r_hog_pct <- buscar_col(sf_radios, c("Var_Pct_Hogares", "Var_Hog_Pct", "Variacion_Pct_Hogares", "Var_Pct_Hog"), "radio var % hog")
-r_hog_abs <- buscar_col(sf_radios, c("Var_Abs_Hogares", "Var_Hog_Abs", "Variacion_Abs_Hogares", "Var_Abs_Hog"), "radio var abs hog")
+r_hog10 <- buscar_col(sf_radios, c("Hog_2010_Est_Base2010", "Hogares_2010", "Hog_2010"), "radio hog 2010")
+r_hog22 <- buscar_col(sf_radios, c("Hog_2022_Recons_Base2010", "Hogares_2022_Reconstruido", "Hog_2022_Est_Base2022"), "radio hog 2022")
+r_hog_pct <- buscar_col(sf_radios, c("Var_Pct_Hog_2010_2022", "Var_Pct_Hogares", "Var_Hog_Pct"), "radio var % hog")
+r_hog_abs <- buscar_col(sf_radios, c("Var_Abs_Hog_2010_2022", "Var_Abs_Hogares", "Var_Hog_Abs"), "radio var abs hog")
 
-r_viv10 <- buscar_col(sf_radios, c("Viviendas_2010", "Viviendas 2010", "Viv_2010"), "radio viv 2010")
-r_viv22 <- buscar_col(sf_radios, c("Viviendas_2022_Reconstruida", "Viviendas_2022_Reconstruido", "Viviendas_2022", "Viviendas 2022"), "radio viv 2022")
-r_viv_pct <- buscar_col(sf_radios, c("Var_Pct_Viviendas", "Var_Viv_Pct", "Variacion_Pct_Viviendas", "Var_Pct_Viv"), "radio var % viv")
-r_viv_abs <- buscar_col(sf_radios, c("Var_Abs_Viviendas", "Var_Viv_Abs", "Variacion_Abs_Viviendas", "Var_Abs_Viv"), "radio var abs viv")
+r_viv10 <- buscar_col(sf_radios, c("Viv_2010_Est_Base2010", "Viviendas_2010", "Viv_2010"), "radio viv 2010")
+r_viv22 <- buscar_col(sf_radios, c("Viv_2022_Recons_Base2010", "Viviendas_2022_Reconstruida", "Viv_2022_Est_Base2022"), "radio viv 2022")
+r_viv_pct <- buscar_col(sf_radios, c("Var_Pct_Viv_2010_2022", "Var_Pct_Viviendas", "Var_Viv_Pct"), "radio var % viv")
+r_viv_abs <- buscar_col(sf_radios, c("Var_Abs_Viv_2010_2022", "Var_Abs_Viviendas", "Var_Viv_Abs"), "radio var abs viv")
 
 bins <- c(-Inf, 0, 15, 50, Inf)
 colores <- c("#2B83BA", "#ABDDA4", "#FDAE61", "#D7191C")
