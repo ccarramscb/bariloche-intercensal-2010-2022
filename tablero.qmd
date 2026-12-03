@@ -1,1 +1,118 @@
+---
+title: "Tablero Intercensal 2010–2022 | San Carlos de Bariloche"
+author: "ccarramscb"
+lang: es
+format:
+  dashboard:
+    theme: cosmo
+    orientation: rows
+    scrolling: true
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
 
+```{r setup}
+library(sf)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(readxl)
+library(leaflet)
+library(DT)
+library(htmltools)
+
+ruta_excel <- "analisis_intercensal_2010_2022_radios_y_delegaciones_bariloche-v2.xlsx"
+ruta_shp_radios <- "Radios_Censales_2010.shp"
+ruta_shp_deleg <- "Delegaciones_ajustadas.shp"
+
+df_deleg <- read_excel(ruta_excel, sheet = "1_Resumen_Delegaciones", skip = 3) %>%
+  filter(!is.na(Delegacion), !grepl("^TOTAL", Delegacion))
+
+df_radios <- read_excel(ruta_excel, sheet = "2_Radios_2010_Con_Delegacion", skip = 3) %>%
+  filter(!is.na(CRO_2010), !grepl("^TOTAL", as.character(CRO_2010))) %>%
+  mutate(CRO_2010 = trimws(as.character(CRO_2010)))
+
+sf_radios <- st_read(ruta_shp_radios, quiet = TRUE) %>%
+  filter(toupper(trimws(NOMDEPTO)) == "BARILOCHE") %>%
+  mutate(CRO = trimws(as.character(CRO))) %>%
+  st_make_valid() %>%
+  filter(!st_is_empty(geometry)) %>%
+  st_transform(4326) %>%
+  left_join(df_radios, by = c("CRO" = "CRO_2010"))
+
+sf_deleg <- st_read(ruta_shp_deleg, quiet = TRUE) %>%
+  st_make_valid() %>%
+  filter(!st_is_empty(geometry)) %>%
+  st_transform(4326)
+
+bins <- c(-Inf, 0, 15, 50, Inf)
+colores <- c("#2B83BA", "#ABDDA4", "#FDAE61", "#D7191C")
+etiquetas_leyenda <- c(
+  "Decrecimiento (< 0%)",
+  "Consolidado (0% a < 15%)",
+  "Transición (15% a < 50%)",
+  "Expansión urbana (>= 50%)"
+)
+
+crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etiqueta) {
+  valores <- as.numeric(sf_data[[col_pct]])
+  pal <- colorBin(palette = colores, domain = valores, bins = bins, right = FALSE, na.color = "#CCCCCC")
+
+  popups <- sprintf(
+    "<strong>Radio 2010: %s</strong><br/>
+     <strong>Delegación:</strong> %s<br/>
+     <strong>%s 2010:</strong> %s<br/>
+     <strong>%s 2022 (recons.):</strong> %s<br/>
+     <strong>Variación Abs.:</strong> %+.1f<br/>
+     <strong>Variación %%:</strong> <strong>%+.2f%%</strong>",
+    sf_data$CRO,
+    sf_data$Delegacion_Principal,
+    etiqueta, format(round(as.numeric(sf_data[[col_2010]]), 0), big.mark = " ", decimal.mark = ","),
+    etiqueta, format(round(as.numeric(sf_data[[col_2022]]), 1), big.mark = " ", decimal.mark = ","),
+    as.numeric(sf_data[[col_abs]]),
+    valores
+  ) %>% lapply(HTML)
+
+  leaflet(options = leafletOptions(preferCanvas = TRUE)) %>%
+    addProviderTiles(providers$OpenStreetMap, group = "OpenStreetMap") %>%
+    addProviderTiles(providers$Esri.WorldTopoMap, group = "Topográfico (Esri)") %>%
+    addProviderTiles(providers$Esri.WorldImagery, group = "Satélite (Esri)") %>%
+    addPolygons(
+      data = sf_data,
+      fillColor = ~pal(valores),
+      weight = 1.1,
+      opacity = 1,
+      color = "#2D3748",
+      fillOpacity = 0.78,
+      highlightOptions = highlightOptions(
+        weight = 2.5,
+        color = "#1A202C",
+        fillOpacity = 0.92,
+        bringToFront = TRUE
+      ),
+      popup = popups,
+      label = ~paste0("Radio ", CRO, ": ", sprintf("%+.1f%%", valores))
+    ) %>%
+    addPolygons(
+      data = sf_deleg,
+      fill = FALSE,
+      weight = 2.4,
+      color = "#1E3A5F",
+      opacity = 0.95,
+      label = ~Name
+    ) %>%
+    addLegend(
+      position = "bottomright",
+      colors = colores,
+      labels = etiquetas_leyenda,
+      title = paste0("Var. % ", etiqueta, "<br/>(2010–2022)"),
+      opacity = 0.9
+    ) %>%
+    addLayersControl(
+      baseGroups = c("OpenStreetMap", "Topográfico (Esri)", "Satélite (Esri)"),
+      options = layersControlOptions(collapsed = TRUE)
+    )
+}
