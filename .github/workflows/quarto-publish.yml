@@ -28,15 +28,15 @@ jobs:
       - name: Install R packages and system geospatial libraries
         uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          packages:
-            - sf
-            - dplyr
-            - tidyr
-            - ggplot2
-            - readxl
-            - leaflet
-            - DT
-            - htmltools
+          packages: |
+            any::sf
+            any::dplyr
+            any::tidyr
+            any::ggplot2
+            any::readxl
+            any::leaflet
+            any::DT
+            any::htmltools
 
       - name: Render Quarto document to docs/index.html
         run: |
