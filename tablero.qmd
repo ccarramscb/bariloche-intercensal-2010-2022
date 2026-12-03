@@ -31,6 +31,19 @@ ruta_shp_deleg <- "Delegaciones_ajustadas.shp"
 df_deleg <- read_excel(ruta_excel, sheet = "1_Resumen_Delegaciones", skip = 3) %>%
   filter(!is.na(Delegacion), !grepl("^TOTAL", Delegacion))
 
+df_deleg_calc <- df_deleg %>%
+  mutate(
+    pob_10 = as.numeric(Poblacion_2010),
+    pob_22 = as.numeric(Poblacion_2022_Reconstruida),
+    hog_10 = as.numeric(Hogares_2010),
+    hog_22 = as.numeric(Hogares_2022_Reconstruido),
+    viv_10 = as.numeric(Viviendas_2010),
+    viv_22 = as.numeric(Viviendas_2022_Reconstruida),
+    `Var. Pob %` = (pob_22 - pob_10) / pob_10 * 100,
+    `Var. Hog %` = (hog_22 - hog_10) / hog_10 * 100,
+    `Var. Viv %` = (viv_22 - viv_10) / viv_10 * 100
+  )
+
 df_radios <- read_excel(ruta_excel, sheet = "2_Radios_2010_Con_Delegacion", skip = 3) %>%
   filter(!is.na(CRO_2010), !grepl("^TOTAL", as.character(CRO_2010))) %>%
   mutate(CRO_2010 = trimws(as.character(CRO_2010)))
@@ -123,17 +136,17 @@ crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etique
 ### {.valuebox icon="people-fill" color="primary"}
 **Población 2022**
 
-`r format(round(sum(as.numeric(df_deleg$Poblacion_2022_Reconstruida), na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(as.numeric(df_deleg$Poblacion_2022_Reconstruida), na.rm = TRUE) - sum(as.numeric(df_deleg$Poblacion_2010), na.rm = TRUE)) / sum(as.numeric(df_deleg$Poblacion_2010), na.rm = TRUE) * 100)` vs 2010)
+`r format(round(sum(df_deleg_calc$pob_22, na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(df_deleg_calc$pob_22, na.rm = TRUE) - sum(df_deleg_calc$pob_10, na.rm = TRUE)) / sum(df_deleg_calc$pob_10, na.rm = TRUE) * 100)` vs 2010)
 
 ### {.valuebox icon="house-heart-fill" color="success"}
 **Hogares 2022**
 
-`r format(round(sum(as.numeric(df_deleg$Hogares_2022_Reconstruido), na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(as.numeric(df_deleg$Hogares_2022_Reconstruido), na.rm = TRUE) - sum(as.numeric(df_deleg$Hogares_2010), na.rm = TRUE)) / sum(as.numeric(df_deleg$Hogares_2010), na.rm = TRUE) * 100)` vs 2010)
+`r format(round(sum(df_deleg_calc$hog_22, na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(df_deleg_calc$hog_22, na.rm = TRUE) - sum(df_deleg_calc$hog_10, na.rm = TRUE)) / sum(df_deleg_calc$hog_10, na.rm = TRUE) * 100)` vs 2010)
 
 ### {.valuebox icon="building-fill" color="warning"}
 **Viviendas 2022**
 
-`r format(round(sum(as.numeric(df_deleg$Viviendas_2022_Reconstruida), na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(as.numeric(df_deleg$Viviendas_2022_Reconstruida), na.rm = TRUE) - sum(as.numeric(df_deleg$Viviendas_2010), na.rm = TRUE)) / sum(as.numeric(df_deleg$Viviendas_2010), na.rm = TRUE) * 100)` vs 2010)
+`r format(round(sum(df_deleg_calc$viv_22, na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(df_deleg_calc$viv_22, na.rm = TRUE) - sum(df_deleg_calc$viv_10, na.rm = TRUE)) / sum(df_deleg_calc$viv_10, na.rm = TRUE) * 100)` vs 2010)
 
 ## Row {height=55%}
 
@@ -157,16 +170,19 @@ crear_mapa_var(sf_radios, "Var_Pct_Viviendas", "Viviendas_2010", "Viviendas_2022
 ### Variación por Delegación
 
 ```{r}
-df_plot <- df_deleg %>%
-  select(Delegacion, Var_Pct_Poblacion, Var_Pct_Hogares, Var_Pct_Viviendas) %>%
-  pivot_longer(cols = starts_with("Var_Pct_"), names_to = "Variable", values_to = "Variacion") %>%
+df_plot <- df_deleg_calc %>%
+  select(Delegacion, `Var. Pob %`, `Var. Hog %`, `Var. Viv %`) %>%
+  pivot_longer(
+    cols = c(`Var. Pob %`, `Var. Hog %`, `Var. Viv %`),
+    names_to = "Variable",
+    values_to = "Variacion"
+  ) %>%
   mutate(
     Variable = recode(Variable,
-      "Var_Pct_Poblacion" = "Población",
-      "Var_Pct_Hogares" = "Hogares",
-      "Var_Pct_Viviendas" = "Viviendas"
-    ),
-    Variacion = as.numeric(Variacion)
+      "Var. Pob %" = "Población",
+      "Var. Hog %" = "Hogares",
+      "Var. Viv %" = "Viviendas"
+    )
   )
 
 ggplot(df_plot, aes(x = reorder(Delegacion, Variacion), y = Variacion, fill = Variable)) +
@@ -182,18 +198,18 @@ ggplot(df_plot, aes(x = reorder(Delegacion, Variacion), y = Variacion, fill = Va
 ### Resumen por Delegación Municipal
 
 ```{r}
-df_deleg %>%
+df_deleg_calc %>%
   select(
     Delegación = Delegacion,
-    `Pob. 2010` = Poblacion_2010,
-    `Pob. 2022` = Poblacion_2022_Reconstruida,
-    `Var. Pob %` = Var_Pct_Poblacion,
-    `Hog. 2010` = Hogares_2010,
-    `Hog. 2022` = Hogares_2022_Reconstruido,
-    `Var. Hog %` = Var_Pct_Hogares,
-    `Viv. 2010` = Viviendas_2010,
-    `Viv. 2022` = Viviendas_2022_Reconstruida,
-    `Var. Viv %` = Var_Pct_Viviendas
+    `Pob. 2010` = pob_10,
+    `Pob. 2022` = pob_22,
+    `Var. Pob %`,
+    `Hog. 2010` = hog_10,
+    `Hog. 2022` = hog_22,
+    `Var. Hog %`,
+    `Viv. 2010` = viv_10,
+    `Viv. 2022` = viv_22,
+    `Var. Viv %`
   ) %>%
   datatable(
     rownames = FALSE,
