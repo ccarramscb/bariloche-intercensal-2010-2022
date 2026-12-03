@@ -40,9 +40,11 @@ jobs:
 
       - name: Render Quarto documents to docs/
         run: |
-          mkdir -p docs
-          quarto render index.qmd --output-dir docs
-          quarto render tablero.qmd --output-dir docs
+          mkdir -p docs tmp_index tmp_tablero
+          quarto render index.qmd --output-dir tmp_index
+          quarto render tablero.qmd --output-dir tmp_tablero
+          cp tmp_index/index.html docs/index.html
+          cp tmp_tablero/tablero.html docs/tablero.html
           ls -lh docs/
 
       - name: Publish docs/ to gh-pages branch
