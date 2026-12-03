@@ -37,7 +37,7 @@ jobs:
             any::leaflet
             any::DT
             any::htmltools
-            
+
       - name: Render Quarto documents to docs/
         run: |
           mkdir -p docs
