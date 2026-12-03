@@ -116,3 +116,89 @@ crear_mapa_var <- function(sf_data, col_pct, col_2010, col_2022, col_abs, etique
       options = layersControlOptions(collapsed = TRUE)
     )
 }
+```
+
+## Row {height=20%}
+
+### {.valuebox icon="people-fill" color="primary"}
+**Población 2022**
+
+`r format(round(sum(as.numeric(df_deleg$Poblacion_2022_Reconstruida), na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(as.numeric(df_deleg$Poblacion_2022_Reconstruida), na.rm = TRUE) - sum(as.numeric(df_deleg$Poblacion_2010), na.rm = TRUE)) / sum(as.numeric(df_deleg$Poblacion_2010), na.rm = TRUE) * 100)` vs 2010)
+
+### {.valuebox icon="house-heart-fill" color="success"}
+**Hogares 2022**
+
+`r format(round(sum(as.numeric(df_deleg$Hogares_2022_Reconstruido), na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(as.numeric(df_deleg$Hogares_2022_Reconstruido), na.rm = TRUE) - sum(as.numeric(df_deleg$Hogares_2010), na.rm = TRUE)) / sum(as.numeric(df_deleg$Hogares_2010), na.rm = TRUE) * 100)` vs 2010)
+
+### {.valuebox icon="building-fill" color="warning"}
+**Viviendas 2022**
+
+`r format(round(sum(as.numeric(df_deleg$Viviendas_2022_Reconstruida), na.rm = TRUE), 0), big.mark = ".")` (+`r sprintf("%.1f%%", (sum(as.numeric(df_deleg$Viviendas_2022_Reconstruida), na.rm = TRUE) - sum(as.numeric(df_deleg$Viviendas_2010), na.rm = TRUE)) / sum(as.numeric(df_deleg$Viviendas_2010), na.rm = TRUE) * 100)` vs 2010)
+
+## Row {height=55%}
+
+### {.tabset}
+
+#### Mapa Población (%)
+```{r}
+crear_mapa_var(sf_radios, "Var_Pct_Poblacion", "Poblacion_2010", "Poblacion_2022_Reconstruida", "Var_Abs_Poblacion", "Población")
+```
+
+#### Mapa Hogares (%)
+```{r}
+crear_mapa_var(sf_radios, "Var_Pct_Hogares", "Hogares_2010", "Hogares_2022_Reconstruido", "Var_Abs_Hogares", "Hogares")
+```
+
+#### Mapa Viviendas (%)
+```{r}
+crear_mapa_var(sf_radios, "Var_Pct_Viviendas", "Viviendas_2010", "Viviendas_2022_Reconstruida", "Var_Abs_Viviendas", "Viviendas")
+```
+
+### Variación por Delegación
+
+```{r}
+df_plot <- df_deleg %>%
+  select(Delegacion, Var_Pct_Poblacion, Var_Pct_Hogares, Var_Pct_Viviendas) %>%
+  pivot_longer(cols = starts_with("Var_Pct_"), names_to = "Variable", values_to = "Variacion") %>%
+  mutate(
+    Variable = recode(Variable,
+      "Var_Pct_Poblacion" = "Población",
+      "Var_Pct_Hogares" = "Hogares",
+      "Var_Pct_Viviendas" = "Viviendas"
+    ),
+    Variacion = as.numeric(Variacion)
+  )
+
+ggplot(df_plot, aes(x = reorder(Delegacion, Variacion), y = Variacion, fill = Variable)) +
+  geom_col(position = "dodge") +
+  coord_flip() +
+  labs(x = NULL, y = "Variación porcentual 2010–2022 (%)", fill = "Dimensión") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "top")
+```
+
+## Row {height=40%}
+
+### Resumen por Delegación Municipal
+
+```{r}
+df_deleg %>%
+  select(
+    Delegación = Delegacion,
+    `Pob. 2010` = Poblacion_2010,
+    `Pob. 2022` = Poblacion_2022_Reconstruida,
+    `Var. Pob %` = Var_Pct_Poblacion,
+    `Hog. 2010` = Hogares_2010,
+    `Hog. 2022` = Hogares_2022_Reconstruido,
+    `Var. Hog %` = Var_Pct_Hogares,
+    `Viv. 2010` = Viviendas_2010,
+    `Viv. 2022` = Viviendas_2022_Reconstruida,
+    `Var. Viv %` = Var_Pct_Viviendas
+  ) %>%
+  datatable(
+    rownames = FALSE,
+    options = list(pageLength = 10, dom = "t", scrollX = TRUE)
+  ) %>%
+  formatRound(columns = c(2, 3, 5, 6, 8, 9), digits = 0, mark = ".") %>%
+  formatRound(columns = c(4, 7, 10), digits = 1, dec.mark = ",")
+```
